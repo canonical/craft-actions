@@ -20034,6 +20034,9 @@ function setFailed(message) {
 function error(message, properties = {}) {
   issueCommand("error", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
+function warning(message, properties = {}) {
+  issueCommand("warning", toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+}
 function info(message) {
   process.stdout.write(message + os5.EOL);
 }
@@ -20069,8 +20072,14 @@ async function ensureSnapd() {
   const haveSnapd = await haveExecutable("/usr/bin/snap");
   if (!haveSnapd) {
     info("Installing snapd...");
-    await runCommand(["sudo", "apt-get", "update", "-q"]);
-    await runCommand(["sudo", "apt-get", "install", "-qy", "snapd"]);
+    await runCommandWithRetry(["sudo", "apt-get", "update", "-q"]);
+    await runCommandWithRetry([
+      "sudo",
+      "apt-get",
+      "install",
+      "-qy",
+      "snapd"
+    ]);
   }
   const root = await fs3.promises.stat("/");
   if (root.uid !== 0 || root.gid !== 0) {
@@ -20119,7 +20128,7 @@ async function ensureLXD(lxdChannel) {
       installCommand.push("--channel", lxdChannel);
     }
     installCommand.push("--cohort", "+");
-    await runCommand(installCommand);
+    await runCommandWithRetry(installCommand);
   }
   info("Setting daemon group on LXD snap to adm...");
   await runCommand(["sudo", "snap", "set", "lxd", "daemon.group=adm"]);
@@ -20154,7 +20163,25 @@ async function ensureCraftTool(name, channel, revision) {
     installCommand.push("--channel", channel);
   }
   installCommand.push("--classic", name);
-  await runCommand(installCommand);
+  await runCommandWithRetry(installCommand);
+}
+async function runCommandWithRetry(command, options, attempts = 5, initialDelayMs = 2e3) {
+  let delayMs = initialDelayMs;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return options !== void 0 ? await runCommand(command, options) : await runCommand(command);
+    } catch (error2) {
+      if (attempt === attempts) {
+        throw error2;
+      }
+      warning(
+        `Command failed (attempt ${attempt}/${attempts}), retrying in ${delayMs}ms: ${command.join(" ")}`
+      );
+      await new Promise((resolve2) => setTimeout(resolve2, delayMs));
+      delayMs *= 2;
+    }
+  }
+  throw new Error("Unreachable");
 }
 async function runCommand(command, options) {
   return exec(command[0], command.slice(1), options);

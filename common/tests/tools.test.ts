@@ -564,6 +564,23 @@ test("fetchSnapd rejects responses without a result", async () => {
   );
 });
 
+test("runCommandWithRetry retries transient failures", async () => {
+  vi.useFakeTimers();
+  const warnMock = vi.spyOn(core, "warning").mockImplementation(() => {});
+  const execMock = vi
+    .spyOn(tools, "runCommand")
+    .mockRejectedValueOnce(new Error("transient"))
+    .mockResolvedValueOnce(0);
+
+  const promise = tools.runCommandWithRetry(["sudo", "snap", "install", "lxd"]);
+  await vi.runAllTimersAsync();
+  await expect(promise).resolves.toBe(0);
+
+  expect(execMock).toHaveBeenCalledTimes(2);
+  expect(warnMock).toHaveBeenCalledTimes(1);
+  vi.useRealTimers();
+});
+
 test("isRecord identifies non-null objects", () => {
   expect(tools.isRecord({})).toBe(true);
   expect(tools.isRecord({ one: "two" })).toBe(true);

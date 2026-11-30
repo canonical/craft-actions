@@ -45,8 +45,14 @@ export async function ensureSnapd(): Promise<void> {
   const haveSnapd = await haveExecutable("/usr/bin/snap");
   if (!haveSnapd) {
     core.info("Installing snapd...");
-    await self.runCommand(["sudo", "apt-get", "update", "-q"]);
-    await self.runCommand(["sudo", "apt-get", "install", "-qy", "snapd"]);
+    await self.runCommandWithRetry(["sudo", "apt-get", "update", "-q"]);
+    await self.runCommandWithRetry([
+      "sudo",
+      "apt-get",
+      "install",
+      "-qy",
+      "snapd",
+    ]);
   }
   // The Github worker environment has weird permissions on the root,
   // which trip up snap-confine.
@@ -105,7 +111,7 @@ export async function ensureLXD(lxdChannel: string): Promise<void> {
       installCommand.push("--channel", lxdChannel);
     }
     installCommand.push("--cohort", "+");
-    await self.runCommand(installCommand);
+    await self.runCommandWithRetry(installCommand);
   }
 
   // `usermod` would require a new user session to take effect, but the runner
@@ -153,7 +159,33 @@ export async function ensureCraftTool(
     installCommand.push("--channel", channel);
   }
   installCommand.push("--classic", name);
-  await self.runCommand(installCommand);
+  await self.runCommandWithRetry(installCommand);
+}
+
+export async function runCommandWithRetry(
+  command: string[],
+  options?: exec.ExecOptions,
+  attempts = 5,
+  initialDelayMs = 2000,
+): Promise<number> {
+  let delayMs = initialDelayMs;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return options !== undefined
+        ? await self.runCommand(command, options)
+        : await self.runCommand(command);
+    } catch (error) {
+      if (attempt === attempts) {
+        throw error;
+      }
+      core.warning(
+        `Command failed (attempt ${attempt}/${attempts}), retrying in ${delayMs}ms: ${command.join(" ")}`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      delayMs *= 2;
+    }
+  }
+  throw new Error("Unreachable");
 }
 
 export async function runCommand(

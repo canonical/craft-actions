@@ -20321,9 +20321,11 @@ async function runSetupAction(toolName) {
     await setOutputs(toolName);
   } catch (error2) {
     setFailed(error2?.message);
+    return 1;
   } finally {
     endGroup();
   }
+  return 0;
 }
 async function setOutputs(toolName) {
   setOutput("lxd-revision", await getSnapRevision("lxd"));
@@ -20350,7 +20352,9 @@ function readBaseInputs2(channelInput = "channel") {
 }
 async function runPackAction(builder) {
   try {
-    await runSetupAction(builder.toolName);
+    if (await runSetupAction(builder.toolName) !== 0) {
+      return;
+    }
     await builder.pack();
     const artifacts = await builder.findArtifacts(
       builder.artifactOutput.artifactType

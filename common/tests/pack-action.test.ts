@@ -48,7 +48,7 @@ function mockInputs(inputs: Record<string, string>) {
 function mockSetupAction() {
   return vi
     .spyOn(setupAction, "runSetupAction")
-    .mockImplementation(async (): Promise<void> => {});
+    .mockImplementation(async (): Promise<number> => 0);
 }
 
 // Minimal stub matching the CraftBuilder interface needed by runPackAction.
@@ -156,6 +156,23 @@ test("runPackAction calls setFailed on error", async () => {
   await runPackAction(builder);
 
   expect(setFailed).toHaveBeenCalledWith("pack failed");
+});
+
+test("runPackAction does not call builder.pack after a setup failure", async () => {
+  const setFailed = vi.mocked(core.setFailed);
+  vi.spyOn(setupAction, "runSetupAction").mockImplementation(async () => {
+    core.setFailed("setup failed");
+    return 1;
+  });
+  const builder = makeStubBuilder({ revision: "1" });
+
+  await runPackAction(builder);
+
+  expect(builder.pack).not.toHaveBeenCalled();
+  // setFailed is called once by runSetupAction, not again by runPackAction's
+  // catch — a second call would produce a redundant ::error:: line in the log.
+  expect(setFailed).toHaveBeenCalledTimes(1);
+  expect(setFailed).toHaveBeenCalledWith("setup failed");
 });
 
 test("runPackAction joins multiple primary artifacts into one output", async () => {

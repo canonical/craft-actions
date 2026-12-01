@@ -20219,9 +20219,11 @@ async function runSetupAction(toolName) {
     await setOutputs(toolName);
   } catch (error2) {
     setFailed(error2?.message);
+    return 1;
   } finally {
     endGroup();
   }
+  return 0;
 }
 async function setOutputs(toolName) {
   setOutput("lxd-revision", await getSnapRevision("lxd"));

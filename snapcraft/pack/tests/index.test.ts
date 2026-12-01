@@ -3,6 +3,7 @@ import { SnapcraftBuilder, SnapcraftBuilderOptions } from "../src/index.ts";
 import * as tools from "@craft-actions/common/tools.ts";
 
 beforeEach(() => {
+  vi.stubEnv("CI", undefined);
   // Craft variables in the developer/CI environment would leak into the argv.
   for (const key of Object.keys(process.env)) {
     if (key.includes("CRAFT_")) {
@@ -70,12 +71,13 @@ test("uses snapcraft pack for version 8 and later", async () => {
 test("uses snapcraft test without checking the installed version", async () => {
   const runCommand = mockCommandExecution();
   const fetchSnapd = vi.spyOn(tools, "fetchSnapd");
+  vi.stubEnv("CI", "true");
 
   await makeBuilder({ runTests: true }).pack();
 
   expect(fetchSnapd).not.toHaveBeenCalled();
   expect(runCommand).toHaveBeenCalledWith(
-    ["sudo", "--user", "ubuntu", "env", "snapcraft", "test"],
+    ["sudo", "--user", "ubuntu", "env", "CI=true", "snapcraft", "test"],
     { cwd: "." },
   );
 });

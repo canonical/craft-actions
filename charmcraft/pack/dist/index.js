@@ -20238,13 +20238,13 @@ var CraftBuilder = class {
     return {};
   }
   // sudo-rs (Ubuntu 26.04+) ignores --preserve-env, so the craft variables have
-  // to be passed to the tool explicitly. Match the generic CRAFT_ prefix and
-  // the tool's own prefix (SNAPCRAFT_, ROCKCRAFT_, ...).
+  // to be passed to the tool explicitly, along with CI. Match the generic
+  // CRAFT_ prefix and the tool's own prefix (SNAPCRAFT_, ROCKCRAFT_, ...).
   craftEnv() {
     const toolPrefix = `${this.toolName.toUpperCase()}_`;
     const env = {};
     for (const [key, value] of Object.entries(process.env)) {
-      if (value !== void 0 && (key.startsWith("CRAFT_") || key.startsWith(toolPrefix))) {
+      if (value !== void 0 && (key === "CI" || key.startsWith("CRAFT_") || key.startsWith(toolPrefix))) {
         env[key] = value;
       }
     }

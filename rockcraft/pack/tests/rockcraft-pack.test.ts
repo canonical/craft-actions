@@ -3,6 +3,7 @@ import * as build from "../src/index.ts";
 import * as tools from "@craft-actions/common/tools.ts";
 
 beforeEach(() => {
+  vi.stubEnv("CI", undefined);
   // Craft variables in the developer/CI environment would leak into the argv.
   for (const key of Object.keys(process.env)) {
     if (key.includes("CRAFT_")) {
@@ -41,6 +42,18 @@ function makeBuilder(
     ...overrides,
   });
 }
+
+test("RockcraftBuilder forwards CI to rockcraft test", async () => {
+  vi.stubEnv("CI", "true");
+  const { execMock } = mockSetup();
+
+  await makeBuilder({ runTests: true }).pack();
+
+  expect(execMock).toHaveBeenCalledWith(
+    ["sudo", "--user", "ubuntu", "env", "CI=true", "rockcraft", "test"],
+    { cwd: "." },
+  );
+});
 
 test("RockcraftBuilder.build can ignore unmaintained", async () => {
   const { execMock } = mockSetup();

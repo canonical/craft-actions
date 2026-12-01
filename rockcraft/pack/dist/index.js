@@ -20157,7 +20157,31 @@ async function ensureCraftTool(name, channel, revision) {
   await runCommand(installCommand);
 }
 async function runCommand(command, options) {
-  return exec(command[0], command.slice(1), options);
+  const stderrChunks = [];
+  const callerStderr = options?.listeners?.stderr;
+  const execOptions = {
+    ...options,
+    ignoreReturnCode: true,
+    listeners: {
+      ...options?.listeners,
+      stderr: (data) => {
+        stderrChunks.push(data);
+        callerStderr?.(data);
+      }
+    }
+  };
+  const exitCode = await exec(command[0], command.slice(1), execOptions);
+  if (exitCode !== 0 && !options?.ignoreReturnCode) {
+    const stderrText = Buffer.concat(stderrChunks).toString().trim();
+    const commandStr = command.join(" ");
+    let message = `Command '${commandStr}' failed with exit code ${exitCode}`;
+    if (stderrText.length > 0) {
+      message += `:
+${stderrText}`;
+    }
+    throw new Error(message);
+  }
+  return exitCode;
 }
 async function fetchSnapd(path5) {
   if (!path5.startsWith("/")) {
@@ -20298,7 +20322,7 @@ async function runSetupAction(toolName) {
     await setOutputs(toolName);
   } catch (error2) {
     setFailed(error2?.message);
-    throw error2;
+    process.exit(1);
   } finally {
     endGroup();
   }

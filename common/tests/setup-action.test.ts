@@ -18,11 +18,15 @@ vi.mock("@actions/core", async (importOriginal) => ({
 }));
 
 let tempOutputPath: string;
+let exitSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   tempOutputPath = path.join(os.tmpdir(), "github_output_test_setup");
   fs.writeFileSync(tempOutputPath, "");
   vi.stubEnv("GITHUB_OUTPUT", tempOutputPath);
+  exitSpy = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+    throw new Error(`process.exit(${code ?? "undefined"})`);
+  }) as never);
 });
 
 afterEach(() => {
@@ -162,9 +166,10 @@ test("runSetupAction calls setFailed on error", async () => {
     throw new Error("snapd failed");
   });
 
-  await expect(runSetupAction("rockcraft")).rejects.toThrow("snapd failed");
+  await expect(runSetupAction("rockcraft")).rejects.toThrow("process.exit(1)");
 
   expect(setFailed).toHaveBeenCalledWith("snapd failed");
+  expect(exitSpy).toHaveBeenCalledWith(1);
 });
 
 test("runSetupAction calls endGroup even on error", async () => {
@@ -175,9 +180,28 @@ test("runSetupAction calls endGroup even on error", async () => {
     throw new Error("snapd failed");
   });
 
-  await expect(runSetupAction("rockcraft")).rejects.toThrow("snapd failed");
+  await expect(runSetupAction("rockcraft")).rejects.toThrow("process.exit(1)");
 
   expect(endGroup).toHaveBeenCalled();
+});
+
+test("runSetupAction exits cleanly with a rich error from ensureLXD", async () => {
+  mockInputs({});
+  const setFailed = vi.mocked(core.setFailed);
+  mockToolFunctions();
+  vi.spyOn(tools, "ensureLXD").mockImplementation(async () => {
+    throw new Error(
+      "Command 'sudo snap install lxd' failed with exit code 1:\n" +
+        "error: cannot perform the following tasks:\n" +
+        '- Fetch and check assertions for snap "core26": net/http: timeout',
+    );
+  });
+
+  await expect(runSetupAction("rockcraft")).rejects.toThrow("process.exit(1)");
+
+  expect(setFailed).toHaveBeenCalledWith(
+    expect.stringContaining("net/http: timeout"),
+  );
 });
 
 // getSnapRevision

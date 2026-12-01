@@ -160,7 +160,33 @@ export async function runCommand(
   command: string[],
   options?: exec.ExecOptions,
 ): Promise<number> {
-  return exec.exec(command[0], command.slice(1), options);
+  const stderrChunks: Buffer[] = [];
+  const callerStderr = options?.listeners?.stderr;
+  const execOptions: exec.ExecOptions = {
+    ...options,
+    ignoreReturnCode: true,
+    listeners: {
+      ...options?.listeners,
+      stderr: (data: Buffer) => {
+        stderrChunks.push(data);
+        callerStderr?.(data);
+      },
+    },
+  };
+
+  const exitCode = await exec.exec(command[0], command.slice(1), execOptions);
+
+  if (exitCode !== 0 && !options?.ignoreReturnCode) {
+    const stderrText = Buffer.concat(stderrChunks).toString().trim();
+    const commandStr = command.join(" ");
+    let message = `Command '${commandStr}' failed with exit code ${exitCode}`;
+    if (stderrText.length > 0) {
+      message += `:\n${stderrText}`;
+    }
+    throw new Error(message);
+  }
+
+  return exitCode;
 }
 
 interface SnapdResponse {

@@ -25,8 +25,9 @@ export async function runSetupAction(toolName: string): Promise<void> {
     await setOutputs(toolName);
   } catch (error) {
     core.setFailed((error as Error)?.message);
-    // Re-throw the error so it can bubble up from actions that depend on this setup
-    throw error;
+    // Exit immediately so an unhandled promise rejection doesn't print a raw
+    // Node.js stack trace after the formatted failure message.
+    process.exit(1);
   } finally {
     core.endGroup();
   }

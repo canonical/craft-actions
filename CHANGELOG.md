@@ -36,7 +36,7 @@ Breaking changes:
 - `setup` actions now install craft tools from the default snap channel
   reported by snapd, rather than a hardcoded channel.
 - Default verbosity is now `debug` instead of the previous higher default.
-- The `setup-lxd` action installs LXD from the default channel from snapd.
+- The `setup-lxd` action now installs LXD from the default channel from snapd.
 - The `pack` actions now allow multiple primary artifacts, changing the
   artifact outputs.
 

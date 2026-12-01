@@ -607,7 +607,7 @@ test("runCommand throws with captured stderr when the command fails", async () =
   await expect(
     tools.runCommand(["sudo", "snap", "install", "lxd"]),
   ).rejects.toThrow(
-    /Command 'sudo snap install lxd' failed with exit code 1:[\s\S]*net\/http: timeout/,
+    /Command 'sudo' failed with exit code 1:[\s\S]*net\/http: timeout/,
   );
 });
 
@@ -616,9 +616,7 @@ test("runCommand throws even when stderr is empty", async () => {
 
   await expect(
     tools.runCommand(["sudo", "snap", "refresh", "rockcraft"]),
-  ).rejects.toThrow(
-    "Command 'sudo snap refresh rockcraft' failed with exit code 2",
-  );
+  ).rejects.toThrow("Command 'sudo' failed with exit code 2");
 });
 
 test("runCommand returns the exit code without throwing when ignoreReturnCode is true", async () => {
@@ -651,4 +649,35 @@ test("runCommand preserves caller-provided stderr listeners", async () => {
   ).rejects.toThrow(/captured/);
 
   expect(callerChunks.map((c) => c.toString()).join("")).toBe("captured\n");
+});
+
+test("runCommand only includes the program name in error messages", async () => {
+  vi.mocked(exec.exec).mockResolvedValue(1);
+
+  let thrown: Error | undefined;
+  try {
+    await tools.runCommand([
+      "sudo",
+      "--user",
+      "runner",
+      "env",
+      "CI=true",
+      "SNAPCRAFT_STORE_AUTH=supersecretvalue",
+      "snapcraft",
+      "pack",
+    ]);
+  } catch (error) {
+    thrown = error as Error;
+  }
+
+  expect(thrown?.message).toBe("Command 'sudo' failed with exit code 1");
+  for (const leak of [
+    "runner",
+    "CI=true",
+    "SNAPCRAFT_STORE_AUTH",
+    "supersecretvalue",
+    "snapcraft",
+  ]) {
+    expect(thrown?.message).not.toContain(leak);
+  }
 });

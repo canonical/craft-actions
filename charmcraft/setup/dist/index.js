@@ -20148,8 +20148,7 @@ async function runCommand(command, options) {
   const exitCode = await exec(command[0], command.slice(1), execOptions);
   if (exitCode !== 0 && !options?.ignoreReturnCode) {
     const stderrText = Buffer.concat(stderrChunks).toString().trim();
-    const commandStr = command.join(" ");
-    let message = `Command '${commandStr}' failed with exit code ${exitCode}`;
+    let message = `Command '${command[0]}' failed with exit code ${exitCode}`;
     if (stderrText.length > 0) {
       message += `:
 ${stderrText}`;
@@ -20220,7 +20219,6 @@ async function runSetupAction(toolName) {
     await setOutputs(toolName);
   } catch (error2) {
     setFailed(error2?.message);
-    process.exit(1);
   } finally {
     endGroup();
   }

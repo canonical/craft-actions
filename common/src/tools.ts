@@ -178,8 +178,7 @@ export async function runCommand(
 
   if (exitCode !== 0 && !options?.ignoreReturnCode) {
     const stderrText = Buffer.concat(stderrChunks).toString().trim();
-    const commandStr = command.join(" ");
-    let message = `Command '${commandStr}' failed with exit code ${exitCode}`;
+    let message = `Command '${command[0]}' failed with exit code ${exitCode}`;
     if (stderrText.length > 0) {
       message += `:\n${stderrText}`;
     }

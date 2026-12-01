@@ -153,6 +153,18 @@ test.each(["true", "", "false"])(
   },
 );
 
+test("CraftBuilder.pack forwards CI to the pack command", async () => {
+  vi.stubEnv("CI", "true");
+  const { execMock } = mockSetup();
+
+  await makeBuilder().pack();
+
+  expect(execMock).toHaveBeenCalledWith(
+    ["sudo", "--user", "ubuntu", "env", "CI=true", "test-tool", "pack"],
+    { cwd: "." },
+  );
+});
+
 test("CraftBuilder.pack only matches variables by prefix", async () => {
   // Contains CRAFT_ but neither starts with CRAFT_ nor with the tool prefix.
   vi.stubEnv("MYCRAFT_SECRET", "leak");

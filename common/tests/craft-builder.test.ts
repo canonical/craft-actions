@@ -48,6 +48,7 @@ function createTempProject(files: string[]): string {
 }
 
 beforeEach(() => {
+  vi.stubEnv("CI", undefined);
   // Craft variables in the developer/CI environment would leak into the argv.
   for (const key of Object.keys(process.env)) {
     if (key.includes("CRAFT_")) {
@@ -135,6 +136,22 @@ test("CraftBuilder.pack passes CRAFT_ and tool-prefixed variables", async () => 
     { cwd: "." },
   );
 });
+
+test.each(["true", "", "false"])(
+  "CraftBuilder.pack forwards CI=%s without changing its value",
+  async (value) => {
+    vi.stubEnv("CI", value);
+    vi.stubEnv("CI_SECRET", "not-forwarded");
+    const { execMock } = mockSetup();
+
+    await makeBuilder({ runTests: true }).pack();
+
+    expect(execMock).toHaveBeenCalledWith(
+      ["sudo", "--user", "ubuntu", "env", `CI=${value}`, "test-tool", "test"],
+      { cwd: "." },
+    );
+  },
+);
 
 test("CraftBuilder.pack only matches variables by prefix", async () => {
   // Contains CRAFT_ but neither starts with CRAFT_ nor with the tool prefix.

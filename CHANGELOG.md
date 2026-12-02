@@ -14,6 +14,12 @@ Documentation:
 For a complete list of commits, check out the [X.Y.Z] release on GitHub.
 -->
 
+## Unreleased
+
+Bug fixes:
+
+- Capture and cleanly display command failures during tool setup.
+
 ## 1.1.0 (2026-11-18)
 
 New features:

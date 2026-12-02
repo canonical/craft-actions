@@ -1,6 +1,7 @@
 import { vi, afterEach, test, expect } from "vitest";
 import * as fs from "fs";
 import * as core from "@actions/core";
+import * as exec from "@actions/exec";
 import * as tools from "../src/tools.ts";
 import * as http from "node:http";
 import { Readable } from "node:stream";
@@ -8,6 +9,11 @@ import { Readable } from "node:stream";
 vi.mock("node:http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:http")>()),
   get: vi.fn(),
+}));
+
+vi.mock("@actions/exec", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@actions/exec")>()),
+  exec: vi.fn(),
 }));
 
 vi.mock("@actions/core", async (importOriginal) => ({
@@ -569,4 +575,109 @@ test("isRecord identifies non-null objects", () => {
   expect(tools.isRecord({ one: "two" })).toBe(true);
   expect(tools.isRecord(null)).toBe(false);
   expect(tools.isRecord("boop")).toBe(false);
+});
+
+// runCommand
+
+test("runCommand returns the exit code on success", async () => {
+  vi.mocked(exec.exec).mockResolvedValue(0);
+
+  await expect(tools.runCommand(["sudo", "snap", "list"])).resolves.toBe(0);
+
+  expect(exec.exec).toHaveBeenCalledWith(
+    "sudo",
+    ["snap", "list"],
+    expect.objectContaining({ ignoreReturnCode: true }),
+  );
+});
+
+test("runCommand throws with captured stderr when the command fails", async () => {
+  vi.mocked(exec.exec).mockImplementation(
+    async (_cmd, _args, options?: exec.ExecOptions) => {
+      options?.listeners?.stderr?.(
+        Buffer.from("error: cannot perform the following tasks:\n"),
+      );
+      options?.listeners?.stderr?.(
+        Buffer.from("- Fetch and check assertions: net/http: timeout\n"),
+      );
+      return 1;
+    },
+  );
+
+  await expect(
+    tools.runCommand(["sudo", "snap", "install", "lxd"]),
+  ).rejects.toThrow(
+    /Command 'sudo' failed with exit code 1:[\s\S]*net\/http: timeout/,
+  );
+});
+
+test("runCommand throws even when stderr is empty", async () => {
+  vi.mocked(exec.exec).mockResolvedValue(2);
+
+  await expect(
+    tools.runCommand(["sudo", "snap", "refresh", "rockcraft"]),
+  ).rejects.toThrow("Command 'sudo' failed with exit code 2");
+});
+
+test("runCommand returns the exit code without throwing when ignoreReturnCode is true", async () => {
+  vi.mocked(exec.exec).mockResolvedValue(1);
+
+  await expect(
+    tools.runCommand(["sudo", "lxc", "storage", "show", "default"], {
+      ignoreReturnCode: true,
+      silent: true,
+    }),
+  ).resolves.toBe(1);
+});
+
+test("runCommand preserves caller-provided stderr listeners", async () => {
+  const callerChunks: Buffer[] = [];
+  const callerStderr = (data: Buffer): void => {
+    callerChunks.push(data);
+  };
+  vi.mocked(exec.exec).mockImplementation(
+    async (_cmd, _args, options?: exec.ExecOptions) => {
+      options?.listeners?.stderr?.(Buffer.from("captured\n"));
+      return 1;
+    },
+  );
+
+  await expect(
+    tools.runCommand(["sudo", "snap", "install", "lxd"], {
+      listeners: { stderr: callerStderr },
+    }),
+  ).rejects.toThrow(/captured/);
+
+  expect(callerChunks.map((c) => c.toString()).join("")).toBe("captured\n");
+});
+
+test("runCommand only includes the program name in error messages", async () => {
+  vi.mocked(exec.exec).mockResolvedValue(1);
+
+  let thrown: Error | undefined;
+  try {
+    await tools.runCommand([
+      "sudo",
+      "--user",
+      "runner",
+      "env",
+      "CI=true",
+      "SNAPCRAFT_STORE_AUTH=supersecretvalue",
+      "snapcraft",
+      "pack",
+    ]);
+  } catch (error) {
+    thrown = error as Error;
+  }
+
+  expect(thrown?.message).toBe("Command 'sudo' failed with exit code 1");
+  for (const leak of [
+    "runner",
+    "CI=true",
+    "SNAPCRAFT_STORE_AUTH",
+    "supersecretvalue",
+    "snapcraft",
+  ]) {
+    expect(thrown?.message).not.toContain(leak);
+  }
 });

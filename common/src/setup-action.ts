@@ -15,7 +15,10 @@ export function readBaseInputs(): SetupOptions {
   };
 }
 
-export async function runSetupAction(toolName: string): Promise<void> {
+// Returns 0 on success and a non-zero exit code on failure. The failure is
+// also reported via core.setFailed so the action is marked failed; callers
+// can short-circuit on a non-zero return without inspecting the error.
+export async function runSetupAction(toolName: string): Promise<number> {
   const options = readBaseInputs();
   try {
     core.startGroup(`Installing ${toolName} and its dependencies`);
@@ -25,11 +28,11 @@ export async function runSetupAction(toolName: string): Promise<void> {
     await setOutputs(toolName);
   } catch (error) {
     core.setFailed((error as Error)?.message);
-    // Re-throw the error so it can bubble up from actions that depend on this setup
-    throw error;
+    return 1;
   } finally {
     core.endGroup();
   }
+  return 0;
 }
 
 async function setOutputs(toolName: string): Promise<void> {

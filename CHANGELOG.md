@@ -19,6 +19,7 @@ For a complete list of commits, check out the [X.Y.Z] release on GitHub.
 Bug fixes:
 
 - Capture and cleanly display command failures during tool setup.
+- Forward the `CI` environment variable to Craft commands.
 
 ## 1.1.0 (2026-11-18)
 

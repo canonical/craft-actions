@@ -1,4 +1,4 @@
-name: Test the actions
+name: Test Rockcraft
 
 on:
   pull_request:
@@ -6,6 +6,7 @@ on:
       - ".github/workflows/*rockcraft*"
       - "rockcraft**"
       - "common/**"
+      - "tests/**"
   push:
     branches:
       - main
@@ -17,30 +18,9 @@ on:
       - ".github/workflows/*rockcraft*"
       - "rockcraft**"
       - "common/**"
+      - "tests/**"
 
 jobs:
-  test-action-code:
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 26
-          cache: "pnpm"
-      - name: Install dependencies
-        run: pnpm install
-      - name: Check the formatting
-        run: pnpm format-check
-      - name: Lint the code
-        run: pnpm lint
-      - name: Run the unit tests
-        run: pnpm test
-      - name: Try to package code
-        run: pnpm build
-      - name: Ensure packaged code is committed
-        run: git diff --exit-code
-
   run-rockcraft-pack-action:
     strategy:
       matrix:

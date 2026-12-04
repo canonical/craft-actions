@@ -1,0 +1,69 @@
+name: Test Rockcraft
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/*rockcraft*"
+      - "rockcraft**"
+      - "common/**"
+      - "tests/**"
+  push:
+    branches:
+      - main
+      - "feature/*"
+      - "hotfix/*"
+      - "release/*"
+      - "renovate/*"
+    paths:
+      - ".github/workflows/*rockcraft*"
+      - "rockcraft**"
+      - "common/**"
+      - "tests/**"
+
+jobs:
+  run-rockcraft-pack-action:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04]
+        revision: ["1206", ""]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build a rock
+        uses: ./rockcraft-pack
+        id: rockcraft
+        with:
+          path: tests
+          verbosity: debug
+          revision: ${{ matrix.revision }}
+      - name: Assert revision number
+        if: matrix.revision != ''
+        run: |
+          set -ex
+          installed_rev="$(snap info rockcraft | tail -1 | awk '{print $(NF-2)}')"
+          [ "$installed_rev" == "(${{ matrix.revision }})" ]
+      - name: Upload rock
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-rock-${{ matrix.os }}-${{ matrix.revision }}
+          path: ${{ steps.rockcraft.outputs.rock }}
+
+  run-rockcraft-pack-action-legacy-rock:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build a legacy rock
+        uses: ./rockcraft-pack
+        id: rockcraft
+        with:
+          path: tests/legacy
+          verbosity: debug
+          ignore: "unmaintained"
+      - name: Upload legacy rock
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-legacy-rock-${{ matrix.os }}
+          path: ${{ steps.rockcraft.outputs.rock }}

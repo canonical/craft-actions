@@ -154,7 +154,15 @@ test("runSetupAction sets lxd-revision and tool revision outputs", async () => {
   assertOutput(realOutput, ["rockcraft-revision", "123"]);
 });
 
-test("runSetupAction calls setFailed on error", async () => {
+test("runSetupAction returns 0 on success", async () => {
+  mockInputs({});
+  mockSnapdRevision("123");
+  mockToolFunctions();
+
+  await expect(runSetupAction("rockcraft")).resolves.toBe(0);
+});
+
+test("runSetupAction calls setFailed on error and returns 1", async () => {
   mockInputs({});
   const setFailed = vi.mocked(core.setFailed);
   mockToolFunctions();
@@ -162,7 +170,7 @@ test("runSetupAction calls setFailed on error", async () => {
     throw new Error("snapd failed");
   });
 
-  await expect(runSetupAction("rockcraft")).rejects.toThrow("snapd failed");
+  await expect(runSetupAction("rockcraft")).resolves.toBe(1);
 
   expect(setFailed).toHaveBeenCalledWith("snapd failed");
 });
@@ -175,9 +183,28 @@ test("runSetupAction calls endGroup even on error", async () => {
     throw new Error("snapd failed");
   });
 
-  await expect(runSetupAction("rockcraft")).rejects.toThrow("snapd failed");
+  await expect(runSetupAction("rockcraft")).resolves.toBe(1);
 
   expect(endGroup).toHaveBeenCalled();
+});
+
+test("runSetupAction forwards a rich error from ensureLXD", async () => {
+  mockInputs({});
+  const setFailed = vi.mocked(core.setFailed);
+  mockToolFunctions();
+  vi.spyOn(tools, "ensureLXD").mockImplementation(async () => {
+    throw new Error(
+      "Command 'sudo' failed with exit code 1:\n" +
+        "error: cannot perform the following tasks:\n" +
+        '- Fetch and check assertions for snap "core26": net/http: timeout',
+    );
+  });
+
+  await expect(runSetupAction("rockcraft")).resolves.toBe(1);
+
+  expect(setFailed).toHaveBeenCalledWith(
+    expect.stringContaining("net/http: timeout"),
+  );
 });
 
 // getSnapRevision

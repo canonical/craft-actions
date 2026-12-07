@@ -20184,7 +20184,30 @@ async function runCommandWithRetry(command, options, attempts = 5, initialDelayM
   throw new Error("Unreachable");
 }
 async function runCommand(command, options) {
-  return exec(command[0], command.slice(1), options);
+  const stderrChunks = [];
+  const callerStderr = options?.listeners?.stderr;
+  const execOptions = {
+    ...options,
+    ignoreReturnCode: true,
+    listeners: {
+      ...options?.listeners,
+      stderr: (data) => {
+        stderrChunks.push(data);
+        callerStderr?.(data);
+      }
+    }
+  };
+  const exitCode = await exec(command[0], command.slice(1), execOptions);
+  if (exitCode !== 0 && !options?.ignoreReturnCode) {
+    const stderrText = Buffer.concat(stderrChunks).toString().trim();
+    let message = `Command '${command[0]}' failed with exit code ${exitCode}`;
+    if (stderrText.length > 0) {
+      message += `:
+${stderrText}`;
+    }
+    throw new Error(message);
+  }
+  return exitCode;
 }
 async function fetchSnapd(path5) {
   if (!path5.startsWith("/")) {
@@ -20265,13 +20288,13 @@ var CraftBuilder = class {
     return {};
   }
   // sudo-rs (Ubuntu 26.04+) ignores --preserve-env, so the craft variables have
-  // to be passed to the tool explicitly. Match the generic CRAFT_ prefix and
-  // the tool's own prefix (SNAPCRAFT_, ROCKCRAFT_, ...).
+  // to be passed to the tool explicitly, along with CI. Match the generic
+  // CRAFT_ prefix and the tool's own prefix (SNAPCRAFT_, ROCKCRAFT_, ...).
   craftEnv() {
     const toolPrefix = `${this.toolName.toUpperCase()}_`;
     const env = {};
     for (const [key, value] of Object.entries(process.env)) {
-      if (value !== void 0 && (key.startsWith("CRAFT_") || key.startsWith(toolPrefix))) {
+      if (value !== void 0 && (key === "CI" || key.startsWith("CRAFT_") || key.startsWith(toolPrefix))) {
         env[key] = value;
       }
     }
@@ -20325,10 +20348,11 @@ async function runSetupAction(toolName) {
     await setOutputs(toolName);
   } catch (error2) {
     setFailed(error2?.message);
-    throw error2;
+    return 1;
   } finally {
     endGroup();
   }
+  return 0;
 }
 async function setOutputs(toolName) {
   setOutput("lxd-revision", await getSnapRevision("lxd"));
@@ -20355,7 +20379,9 @@ function readBaseInputs2(channelInput = "channel") {
 }
 async function runPackAction(builder) {
   try {
-    await runSetupAction(builder.toolName);
+    if (await runSetupAction(builder.toolName) !== 0) {
+      return;
+    }
     await builder.pack();
     const artifacts = await builder.findArtifacts(
       builder.artifactOutput.artifactType

@@ -20159,7 +20159,30 @@ async function runCommandWithRetry(command, options, attempts = 5, initialDelayM
   throw new Error("Unreachable");
 }
 async function runCommand(command, options) {
-  return exec(command[0], command.slice(1), options);
+  const stderrChunks = [];
+  const callerStderr = options?.listeners?.stderr;
+  const execOptions = {
+    ...options,
+    ignoreReturnCode: true,
+    listeners: {
+      ...options?.listeners,
+      stderr: (data) => {
+        stderrChunks.push(data);
+        callerStderr?.(data);
+      }
+    }
+  };
+  const exitCode = await exec(command[0], command.slice(1), execOptions);
+  if (exitCode !== 0 && !options?.ignoreReturnCode) {
+    const stderrText = Buffer.concat(stderrChunks).toString().trim();
+    let message = `Command '${command[0]}' failed with exit code ${exitCode}`;
+    if (stderrText.length > 0) {
+      message += `:
+${stderrText}`;
+    }
+    throw new Error(message);
+  }
+  return exitCode;
 }
 async function fetchSnapd(path4) {
   if (!path4.startsWith("/")) {
@@ -20223,10 +20246,11 @@ async function runSetupAction(toolName) {
     await setOutputs(toolName);
   } catch (error2) {
     setFailed(error2?.message);
-    throw error2;
+    return 1;
   } finally {
     endGroup();
   }
+  return 0;
 }
 async function setOutputs(toolName) {
   setOutput("lxd-revision", await getSnapRevision("lxd"));

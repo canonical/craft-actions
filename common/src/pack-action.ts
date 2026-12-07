@@ -15,7 +15,11 @@ export function readBaseInputs(channelInput = "channel"): CraftBuilderOptions {
 
 export async function runPackAction(builder: CraftBuilder): Promise<void> {
   try {
-    await runSetupAction(builder.toolName);
+    // A non-zero return means setup failed. We count on setup to call
+    // core.setFailed().
+    if ((await runSetupAction(builder.toolName)) !== 0) {
+      return;
+    }
     await builder.pack();
     const artifacts = await builder.findArtifacts(
       builder.artifactOutput.artifactType,

@@ -167,6 +167,7 @@ export async function runCommandWithRetry(
   options?: exec.ExecOptions,
   attempts = 5,
   initialDelayMs = 2000,
+  shouldRetry: (error: unknown) => boolean = () => true,
 ): Promise<number> {
   let delayMs = initialDelayMs;
   for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -175,7 +176,7 @@ export async function runCommandWithRetry(
         ? await self.runCommand(command, options)
         : await self.runCommand(command);
     } catch (error) {
-      if (attempt === attempts) {
+      if (attempt === attempts || !shouldRetry(error)) {
         throw error;
       }
       core.warning(
@@ -186,6 +187,13 @@ export async function runCommandWithRetry(
     }
   }
   throw new Error("Unreachable");
+}
+
+export function isTransientSnapdError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.message.includes("daemon is stopping to wait for socket activation")
+  );
 }
 
 export async function runCommand(

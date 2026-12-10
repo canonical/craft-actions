@@ -20140,13 +20140,13 @@ async function ensureCraftTool(name, channel, revision) {
   installCommand.push("--classic", name);
   await runCommandWithRetry(installCommand);
 }
-async function runCommandWithRetry(command, options, attempts = 5, initialDelayMs = 2e3) {
+async function runCommandWithRetry(command, options, attempts = 5, initialDelayMs = 2e3, shouldRetry = () => true) {
   let delayMs = initialDelayMs;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       return options !== void 0 ? await runCommand(command, options) : await runCommand(command);
     } catch (error2) {
-      if (attempt === attempts) {
+      if (attempt === attempts || !shouldRetry(error2)) {
         throw error2;
       }
       warning(

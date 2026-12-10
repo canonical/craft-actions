@@ -587,6 +587,37 @@ test("runCommandWithRetry retries transient failures", async () => {
   vi.useRealTimers();
 });
 
+test("runCommandWithRetry does not retry errors rejected by the predicate", async () => {
+  vi.useFakeTimers();
+  const execMock = vi
+    .spyOn(tools, "runCommand")
+    .mockRejectedValue(new Error("permanent failure"));
+
+  const promise = tools.runCommandWithRetry(
+    ["sudo", "snapcraft", "pack"],
+    undefined,
+    5,
+    2000,
+    () => false,
+  );
+
+  await expect(promise).rejects.toThrow("permanent failure");
+  expect(execMock).toHaveBeenCalledTimes(1);
+  vi.useRealTimers();
+});
+
+test("isTransientSnapdError identifies the snapd socket activation error", () => {
+  expect(
+    tools.isTransientSnapdError(
+      new Error(
+        "Command 'sudo' failed with exit code 1:\nerror: daemon is stopping to wait for socket activation",
+      ),
+    ),
+  ).toBe(true);
+  expect(tools.isTransientSnapdError(new Error("build failed"))).toBe(false);
+  expect(tools.isTransientSnapdError("daemon is stopping")).toBe(false);
+});
+
 test("isRecord identifies non-null objects", () => {
   expect(tools.isRecord({})).toBe(true);
   expect(tools.isRecord({ one: "two" })).toBe(true);

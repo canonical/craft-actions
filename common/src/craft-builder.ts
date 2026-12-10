@@ -82,7 +82,7 @@ export abstract class CraftBuilder {
     const command = await this.buildCommand();
     const packArgs = await this.buildPackArgs();
     const env = this.craftEnv();
-    await tools.runCommand(
+    await tools.runCommandWithRetry(
       [
         "sudo",
         "--user",
@@ -93,6 +93,9 @@ export abstract class CraftBuilder {
         ...packArgs,
       ],
       { cwd: this.projectRoot },
+      5,
+      2000,
+      tools.isTransientSnapdError,
     );
   }
 

@@ -58,6 +58,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   for (const dir of tempDirs) {
@@ -211,6 +212,32 @@ test("CraftBuilder.pack includes --pro flag when pro is set", async () => {
     expect.arrayContaining(["--pro=esm-apps,esm-infra"]),
     expect.anything(),
   );
+});
+
+test("CraftBuilder.pack retries transient snapd failures", async () => {
+  vi.useFakeTimers();
+  const { execMock } = mockSetup();
+  execMock
+    .mockRejectedValueOnce(
+      new Error(
+        "Command 'sudo' failed with exit code 1:\nerror: daemon is stopping to wait for socket activation",
+      ),
+    )
+    .mockResolvedValueOnce(0);
+
+  const promise = makeBuilder().pack();
+  await vi.runAllTimersAsync();
+
+  await expect(promise).resolves.toBeUndefined();
+  expect(execMock).toHaveBeenCalledTimes(2);
+});
+
+test("CraftBuilder.pack does not retry unrelated failures", async () => {
+  const { execMock } = mockSetup();
+  execMock.mockRejectedValueOnce(new Error("build failed"));
+
+  await expect(makeBuilder().pack()).rejects.toThrow("build failed");
+  expect(execMock).toHaveBeenCalledTimes(1);
 });
 
 test("CraftBuilder.findArtifacts returns all matching files", async () => {

@@ -83,15 +83,12 @@ export abstract class CraftBuilder {
     const packArgs = await this.buildPackArgs();
     const env = this.craftEnv();
     await tools.runCommandWithRetry(
-      [
-        "sudo",
-        "--user",
-        tools.shellUser(),
-        "env",
-        ...Object.entries(env).map(([key, value]) => `${key}=${value}`),
-        ...command,
-        ...packArgs,
-      ],
+      {
+        command: [...command, ...packArgs],
+        environment: env,
+        sudo: true,
+        sudoOptions: ["--user", tools.shellUser()],
+      },
       { cwd: this.projectRoot },
       5,
       2000,

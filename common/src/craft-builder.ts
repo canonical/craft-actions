@@ -61,7 +61,8 @@ export abstract class CraftBuilder {
     return {};
   }
 
-  // sudo-rs (Ubuntu 26.04+) ignores --preserve-env, so the craft variables have
+  // sudo-rs (Ubuntu 26.04+) does not support preserving the whole
+  // environment (-E/--preserve-env is ignored), so the craft variables have
   // to be passed to the tool explicitly, along with CI. Match the generic
   // CRAFT_ prefix and the tool's own prefix (SNAPCRAFT_, ROCKCRAFT_, ...).
   protected craftEnv(): Record<string, string> {
@@ -83,15 +84,12 @@ export abstract class CraftBuilder {
     const packArgs = await this.buildPackArgs();
     const env = this.craftEnv();
     await tools.runCommandWithRetry(
-      [
-        "sudo",
-        "--user",
-        tools.shellUser(),
-        "env",
-        ...Object.entries(env).map(([key, value]) => `${key}=${value}`),
-        ...command,
-        ...packArgs,
-      ],
+      {
+        command: [...command, ...packArgs],
+        environment: env,
+        sudo: true,
+        sudoOptions: ["--user", tools.shellUser()],
+      },
       { cwd: this.projectRoot },
       5,
       2000,

@@ -50,7 +50,12 @@ test("RockcraftBuilder forwards CI to rockcraft test", async () => {
   await makeBuilder({ runTests: true }).pack();
 
   expect(execMock).toHaveBeenCalledWith(
-    ["sudo", "--user", "ubuntu", "env", "CI=true", "rockcraft", "test"],
+    {
+      command: ["rockcraft", "test"],
+      environment: { CI: "true" },
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "." },
   );
 });
@@ -61,17 +66,18 @@ test("RockcraftBuilder.build can ignore unmaintained", async () => {
   await makeBuilder({ ignore: "unmaintained", verbosity: "trace" }).pack();
 
   expect(execMock).toHaveBeenCalledWith(
-    [
-      "sudo",
-      "--user",
-      "ubuntu",
-      "env",
-      "rockcraft",
-      "pack",
-      "--verbosity",
-      "trace",
-      "--ignore=unmaintained",
-    ],
+    {
+      command: [
+        "rockcraft",
+        "pack",
+        "--verbosity",
+        "trace",
+        "--ignore=unmaintained",
+      ],
+      environment: {},
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "." },
   );
 });

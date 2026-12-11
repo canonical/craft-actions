@@ -726,8 +726,32 @@ test("runCommand rejects sudoOptions when sudo is disabled", async () => {
       command: ["snap", "list"],
       sudoOptions: ["--user", "runner"],
     }),
-  ).rejects.toThrow("sudoOptions cannot be used unless sudo is enabled.");
+  ).rejects.toThrow(tools.CommandUsageError);
   expect(exec.exec).not.toHaveBeenCalled();
+});
+
+test("runCommand rejects an empty command", async () => {
+  vi.mocked(exec.exec).mockResolvedValue(0);
+
+  await expect(tools.runCommand({ command: [] })).rejects.toThrow(
+    tools.CommandUsageError,
+  );
+  expect(exec.exec).not.toHaveBeenCalled();
+});
+
+test("runCommandWithRetry does not retry command usage errors", async () => {
+  vi.useFakeTimers();
+  const warnMock = vi.spyOn(core, "warning").mockImplementation(() => {});
+  const runMock = vi
+    .spyOn(tools, "runCommand")
+    .mockRejectedValue(new tools.CommandUsageError("bad usage"));
+
+  const promise = tools.runCommandWithRetry({ command: [] });
+
+  await expect(promise).rejects.toThrow("bad usage");
+  expect(runMock).toHaveBeenCalledTimes(1);
+  expect(warnMock).not.toHaveBeenCalled();
+  vi.useRealTimers();
 });
 
 test("runCommand passes environment variables through env", async () => {

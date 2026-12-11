@@ -202,7 +202,11 @@ export async function runCommandWithRetry(
         ? await self.runCommand(command, options)
         : await self.runCommand(command);
     } catch (error) {
-      if (attempt === attempts || !shouldRetry(error)) {
+      if (
+        attempt === attempts ||
+        error instanceof CommandUsageError ||
+        !shouldRetry(error)
+      ) {
         throw error;
       }
       core.warning(
@@ -222,10 +226,26 @@ export function isTransientSnapdError(error: unknown): boolean {
   );
 }
 
+export class CommandUsageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CommandUsageError";
+  }
+}
+
 export async function runCommand(
   command: Command,
   options?: exec.ExecOptions,
 ): Promise<number> {
+  if (command.command.length === 0) {
+    throw new CommandUsageError("Command must include an executable.");
+  }
+  if (!command.sudo && (command.sudoOptions?.length ?? 0) > 0) {
+    throw new CommandUsageError(
+      "sudoOptions cannot be used unless sudo is enabled.",
+    );
+  }
+
   const stderrChunks: Buffer[] = [];
   const callerStderr = options?.listeners?.stderr;
   const execOptions: exec.ExecOptions = {
@@ -245,9 +265,6 @@ export async function runCommand(
     ([key, value]) => `${key}=${value}`,
   );
   const sudoOptions = command.sudoOptions ?? [];
-  if (!command.sudo && sudoOptions.length > 0) {
-    throw new Error("sudoOptions cannot be used unless sudo is enabled.");
-  }
   let execExecutable = executable;
   let execArgs = command.command.slice(1);
   if (command.sudo) {

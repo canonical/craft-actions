@@ -20160,7 +20160,7 @@ async function runCommandWithRetry(command, options, attempts = 5, initialDelayM
     try {
       return options !== void 0 ? await runCommand(command, options) : await runCommand(command);
     } catch (error2) {
-      if (attempt === attempts || !shouldRetry(error2)) {
+      if (attempt === attempts || error2 instanceof CommandUsageError || !shouldRetry(error2)) {
         throw error2;
       }
       warning(
@@ -20172,7 +20172,21 @@ async function runCommandWithRetry(command, options, attempts = 5, initialDelayM
   }
   throw new Error("Unreachable");
 }
+var CommandUsageError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "CommandUsageError";
+  }
+};
 async function runCommand(command, options) {
+  if (command.command.length === 0) {
+    throw new CommandUsageError("Command must include an executable.");
+  }
+  if (!command.sudo && (command.sudoOptions?.length ?? 0) > 0) {
+    throw new CommandUsageError(
+      "sudoOptions cannot be used unless sudo is enabled."
+    );
+  }
   const stderrChunks = [];
   const callerStderr = options?.listeners?.stderr;
   const execOptions = {
@@ -20191,9 +20205,6 @@ async function runCommand(command, options) {
     ([key, value]) => `${key}=${value}`
   );
   const sudoOptions = command.sudoOptions ?? [];
-  if (!command.sudo && sudoOptions.length > 0) {
-    throw new Error("sudoOptions cannot be used unless sudo is enabled.");
-  }
   let execExecutable = executable;
   let execArgs = command.command.slice(1);
   if (command.sudo) {

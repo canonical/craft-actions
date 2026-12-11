@@ -20189,7 +20189,7 @@ async function runCommandWithRetry(command, options, attempts = 5, initialDelayM
         throw error2;
       }
       warning(
-        `Command failed (attempt ${attempt}/${attempts}), retrying in ${delayMs}ms: ${command.command[0]}`
+        `Command failed (attempt ${attempt}/${attempts}), retrying in ${delayMs}ms: ${command.command.join(" ")}`
       );
       await new Promise((resolve2) => setTimeout(resolve2, delayMs));
       delayMs *= 2;
@@ -20238,7 +20238,7 @@ async function runCommand(command, options) {
   const exitCode = await exec(execExecutable, execArgs, execOptions);
   if (exitCode !== 0 && !options?.ignoreReturnCode) {
     const stderrText = Buffer.concat(stderrChunks).toString().trim();
-    let message = `Command '${executable}' failed with exit code ${exitCode}`;
+    let message = `Command '${command.command.join(" ")}' failed with exit code ${exitCode}`;
     if (stderrText.length > 0) {
       message += `:
 ${stderrText}`;

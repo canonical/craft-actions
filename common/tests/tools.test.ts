@@ -620,7 +620,7 @@ test("runCommandWithRetry retries transient failures", async () => {
   vi.useRealTimers();
 });
 
-test("runCommandWithRetry only includes the program name in warning messages", async () => {
+test("runCommandWithRetry includes command arguments but not environment in warning messages", async () => {
   vi.useFakeTimers();
   const warnMock = vi.spyOn(core, "warning").mockImplementation(() => {});
   vi.spyOn(tools, "runCommand")
@@ -628,7 +628,7 @@ test("runCommandWithRetry only includes the program name in warning messages", a
     .mockResolvedValueOnce(0);
 
   const promise = tools.runCommandWithRetry({
-    command: ["snapcraft", "pack"],
+    command: ["snapcraft", "pack", "--verbosity=trace"],
     environment: {
       CI: "true",
       SNAPCRAFT_STORE_AUTH: "supersecretvalue",
@@ -640,7 +640,7 @@ test("runCommandWithRetry only includes the program name in warning messages", a
   await expect(promise).resolves.toBe(0);
 
   const warning = warnMock.mock.calls[0][0];
-  expect(warning).toContain("snapcraft");
+  expect(warning).toContain("snapcraft pack --verbosity=trace");
   for (const leak of [
     "runner",
     "CI=true",
@@ -786,7 +786,7 @@ test("runCommand throws with captured stderr when the command fails", async () =
   await expect(
     tools.runCommand({ command: ["snap", "install", "lxd"], sudo: true }),
   ).rejects.toThrow(
-    /Command 'snap' failed with exit code 1:[\s\S]*net\/http: timeout/,
+    /Command 'snap install lxd' failed with exit code 1:[\s\S]*net\/http: timeout/,
   );
 });
 
@@ -795,7 +795,9 @@ test("runCommand throws even when stderr is empty", async () => {
 
   await expect(
     tools.runCommand({ command: ["snap", "refresh", "rockcraft"], sudo: true }),
-  ).rejects.toThrow("Command 'snap' failed with exit code 2");
+  ).rejects.toThrow(
+    "Command 'snap refresh rockcraft' failed with exit code 2",
+  );
 });
 
 test("runCommand returns the exit code without throwing when ignoreReturnCode is true", async () => {
@@ -836,13 +838,13 @@ test("runCommand preserves caller-provided stderr listeners", async () => {
   expect(callerChunks.map((c) => c.toString()).join("")).toBe("captured\n");
 });
 
-test("runCommand only includes the program name in error messages", async () => {
+test("runCommand includes command arguments but not environment in error messages", async () => {
   vi.mocked(exec.exec).mockResolvedValue(1);
 
   let thrown: Error | undefined;
   try {
     await tools.runCommand({
-      command: ["snapcraft", "pack"],
+      command: ["snapcraft", "pack", "--verbosity=trace"],
       environment: {
         CI: "true",
         SNAPCRAFT_STORE_AUTH: "supersecretvalue",
@@ -854,13 +856,14 @@ test("runCommand only includes the program name in error messages", async () => 
     thrown = error as Error;
   }
 
-  expect(thrown?.message).toBe("Command 'snapcraft' failed with exit code 1");
+  expect(thrown?.message).toBe(
+    "Command 'snapcraft pack --verbosity=trace' failed with exit code 1",
+  );
   for (const leak of [
     "runner",
     "CI=true",
     "SNAPCRAFT_STORE_AUTH",
     "supersecretvalue",
-    "pack",
   ]) {
     expect(thrown?.message).not.toContain(leak);
   }

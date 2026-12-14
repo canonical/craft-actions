@@ -819,9 +819,7 @@ test("runCommand throws even when stderr is empty", async () => {
 
   await expect(
     tools.runCommand({ command: ["snap", "refresh", "rockcraft"], sudo: true }),
-  ).rejects.toThrow(
-    "Command 'snap refresh rockcraft' failed with exit code 2",
-  );
+  ).rejects.toThrow("Command 'snap refresh rockcraft' failed with exit code 2");
 });
 
 test("runCommand returns the exit code without throwing when ignoreReturnCode is true", async () => {

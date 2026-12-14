@@ -100,7 +100,12 @@ test("CraftBuilder.pack executes the correct base command", async () => {
   await makeBuilder({ projectRoot: "my-dir" }).pack();
 
   expect(execMock).toHaveBeenCalledWith(
-    ["sudo", "--user", "ubuntu", "env", "test-tool", "pack"],
+    {
+      command: ["test-tool", "pack"],
+      environment: {},
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "my-dir" },
   );
 });
@@ -111,7 +116,12 @@ test("CraftBuilder.pack executes test subcommand when runTests is true", async (
   await makeBuilder({ projectRoot: "my-dir", runTests: true }).pack();
 
   expect(execMock).toHaveBeenCalledWith(
-    ["sudo", "--user", "ubuntu", "env", "test-tool", "test"],
+    {
+      command: ["test-tool", "test"],
+      environment: {},
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "my-dir" },
   );
 });
@@ -124,16 +134,15 @@ test("CraftBuilder.pack passes CRAFT_ and tool-prefixed variables", async () => 
   await makeBuilder().pack();
 
   expect(execMock).toHaveBeenCalledWith(
-    [
-      "sudo",
-      "--user",
-      "ubuntu",
-      "env",
-      "CRAFT_VERBOSITY_LEVEL=debug",
-      "TEST-TOOL_BUILD_ENVIRONMENT=lxd",
-      "test-tool",
-      "pack",
-    ],
+    {
+      command: ["test-tool", "pack"],
+      environment: {
+        CRAFT_VERBOSITY_LEVEL: "debug",
+        "TEST-TOOL_BUILD_ENVIRONMENT": "lxd",
+      },
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "." },
   );
 });
@@ -148,7 +157,12 @@ test.each(["true", "", "false"])(
     await makeBuilder({ runTests: true }).pack();
 
     expect(execMock).toHaveBeenCalledWith(
-      ["sudo", "--user", "ubuntu", "env", `CI=${value}`, "test-tool", "test"],
+      {
+        command: ["test-tool", "test"],
+        environment: { CI: value },
+        sudo: true,
+        sudoOptions: ["--user", "ubuntu"],
+      },
       { cwd: "." },
     );
   },
@@ -161,7 +175,12 @@ test("CraftBuilder.pack forwards CI to the pack command", async () => {
   await makeBuilder().pack();
 
   expect(execMock).toHaveBeenCalledWith(
-    ["sudo", "--user", "ubuntu", "env", "CI=true", "test-tool", "pack"],
+    {
+      command: ["test-tool", "pack"],
+      environment: { CI: "true" },
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "." },
   );
 });
@@ -176,7 +195,12 @@ test("CraftBuilder.pack only matches variables by prefix", async () => {
   await makeBuilder().pack();
 
   expect(execMock).toHaveBeenCalledWith(
-    ["sudo", "--user", "ubuntu", "env", "test-tool", "pack"],
+    {
+      command: ["test-tool", "pack"],
+      environment: {},
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "." },
   );
 });
@@ -187,7 +211,9 @@ test("CraftBuilder.pack includes --verbosity flag when verbosity is set", async 
   await makeBuilder({ verbosity: "debug" }).pack();
 
   expect(execMock).toHaveBeenCalledWith(
-    expect.arrayContaining(["--verbosity", "debug"]),
+    expect.objectContaining({
+      command: expect.arrayContaining(["--verbosity", "debug"]),
+    }),
     expect.anything(),
   );
 });
@@ -198,7 +224,9 @@ test("CraftBuilder.pack omits --verbosity flag when verbosity is empty", async (
   await makeBuilder({ verbosity: "" }).pack();
 
   expect(execMock).toHaveBeenCalledWith(
-    expect.not.arrayContaining(["--verbosity"]),
+    expect.objectContaining({
+      command: expect.not.arrayContaining(["--verbosity"]),
+    }),
     expect.anything(),
   );
 });
@@ -209,7 +237,9 @@ test("CraftBuilder.pack includes --pro flag when pro is set", async () => {
   await makeBuilder({ pro: "esm-apps,esm-infra" }).pack();
 
   expect(execMock).toHaveBeenCalledWith(
-    expect.arrayContaining(["--pro=esm-apps,esm-infra"]),
+    expect.objectContaining({
+      command: expect.arrayContaining(["--pro=esm-apps,esm-infra"]),
+    }),
     expect.anything(),
   );
 });

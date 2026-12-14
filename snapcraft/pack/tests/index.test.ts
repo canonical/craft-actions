@@ -51,7 +51,12 @@ test("uses bare snapcraft for versions below 8", async () => {
   await makeBuilder().pack();
 
   expect(runCommand).toHaveBeenCalledWith(
-    ["sudo", "--user", "ubuntu", "env", "snapcraft"],
+    {
+      command: ["snapcraft"],
+      environment: {},
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "." },
   );
 });
@@ -63,7 +68,12 @@ test("uses snapcraft pack for version 8 and later", async () => {
   await makeBuilder().pack();
 
   expect(runCommand).toHaveBeenCalledWith(
-    ["sudo", "--user", "ubuntu", "env", "snapcraft", "pack"],
+    {
+      command: ["snapcraft", "pack"],
+      environment: {},
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "." },
   );
 });
@@ -77,7 +87,12 @@ test("uses snapcraft test without checking the installed version", async () => {
 
   expect(fetchSnapd).not.toHaveBeenCalled();
   expect(runCommand).toHaveBeenCalledWith(
-    ["sudo", "--user", "ubuntu", "env", "CI=true", "snapcraft", "test"],
+    {
+      command: ["snapcraft", "test"],
+      environment: { CI: "true" },
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "." },
   );
 });
@@ -86,14 +101,7 @@ function packEnv(
   runCommand: ReturnType<typeof mockCommandExecution>,
 ): Record<string, string> {
   const [command] = runCommand.mock.calls[0];
-  const env: Record<string, string> = {};
-  for (const arg of command) {
-    const separator = arg.indexOf("=");
-    if (separator > 0) {
-      env[arg.slice(0, separator)] = arg.slice(separator + 1);
-    }
-  }
-  return env;
+  return command.environment ?? {};
 }
 
 test("passes snapcraft-prefixed environment variables", async () => {
@@ -105,15 +113,12 @@ test("passes snapcraft-prefixed environment variables", async () => {
   await makeBuilder({ buildInfo: false }).pack();
 
   expect(runCommand).toHaveBeenCalledWith(
-    [
-      "sudo",
-      "--user",
-      "ubuntu",
-      "env",
-      "SNAPCRAFT_BUILD_ENVIRONMENT=lxd",
-      "snapcraft",
-      "pack",
-    ],
+    {
+      command: ["snapcraft", "pack"],
+      environment: { SNAPCRAFT_BUILD_ENVIRONMENT: "lxd" },
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "." },
   );
 });
@@ -186,8 +191,15 @@ test("omits env override when buildInfo is false", async () => {
   await makeBuilder({ buildInfo: false }).pack();
 
   expect(runCommand).toHaveBeenCalledWith(
-    ["sudo", "--user", "ubuntu", "env", "snapcraft", "pack"],
+    {
+      command: ["snapcraft", "pack"],
+      environment: {},
+      sudo: true,
+      sudoOptions: ["--user", "ubuntu"],
+    },
     { cwd: "." },
   );
-  expect(runCommand.mock.calls[0][0]).not.toContain("SNAPCRAFT_BUILD_INFO=1");
+  expect(runCommand.mock.calls[0][0].environment).not.toHaveProperty(
+    "SNAPCRAFT_BUILD_INFO",
+  );
 });

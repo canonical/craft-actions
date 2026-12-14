@@ -6,6 +6,13 @@ import * as http from "node:http";
 // Necessary for proper testing -- otherwise mocks ignored.
 import * as self from "./tools.ts";
 
+export interface Command {
+  command: string[];
+  environment?: Record<string, string>;
+  sudo?: boolean;
+  sudoOptions?: string[];
+}
+
 export function expandHome(p: string): string {
   if (p === "~" || p.startsWith("~/")) {
     p = os.homedir() + p.slice(1);
@@ -35,9 +42,12 @@ export async function haveSubcommand(
   subcommand: string,
 ): Promise<boolean> {
   return (
-    (await self.runCommand([tool, subcommand, "-h"], {
-      ignoreReturnCode: true,
-    })) === 0
+    (await self.runCommand(
+      { command: [tool, subcommand, "-h"] },
+      {
+        ignoreReturnCode: true,
+      },
+    )) === 0
   );
 }
 
@@ -45,20 +55,23 @@ export async function ensureSnapd(): Promise<void> {
   const haveSnapd = await haveExecutable("/usr/bin/snap");
   if (!haveSnapd) {
     core.info("Installing snapd...");
-    await self.runCommandWithRetry(["sudo", "apt-get", "update", "-q"]);
-    await self.runCommandWithRetry([
-      "sudo",
-      "apt-get",
-      "install",
-      "-qy",
-      "snapd",
-    ]);
+    await self.runCommandWithRetry({
+      command: ["apt-get", "update", "-q"],
+      sudo: true,
+    });
+    await self.runCommandWithRetry({
+      command: ["apt-get", "install", "-qy", "snapd"],
+      sudo: true,
+    });
   }
   // The Github worker environment has weird permissions on the root,
   // which trip up snap-confine.
   const root = await fs.promises.stat("/");
   if (root.uid !== 0 || root.gid !== 0) {
-    await self.runCommand(["sudo", "chown", "root:root", "/"]);
+    await self.runCommand({
+      command: ["chown", "root:root", "/"],
+      sudo: true,
+    });
   }
 }
 
@@ -74,7 +87,12 @@ export async function ensureLXDNetwork(): Promise<void> {
   const installedPackages: string[] = [];
   const options = { silent: true, ignoreReturnCode: true };
   for (const mobyPackage of mobyPackages) {
-    if ((await self.runCommand(["dpkg", "-l", mobyPackage], options)) === 0) {
+    if (
+      (await self.runCommand(
+        { command: ["dpkg", "-l", mobyPackage] },
+        options,
+      )) === 0
+    ) {
       installedPackages.push(mobyPackage);
     }
   }
@@ -84,65 +102,73 @@ export async function ensureLXDNetwork(): Promise<void> {
   // Removing docker is the best option, but some pipelines depend on it.
   // https://linuxcontainers.org/lxd/docs/master/howto/network_bridge_firewalld/#prevent-issues-with-lxd-and-docker
   // https://github.com/canonical/lxd-cloud/blob/f20a64a8af42485440dcbfd370faf14137d2f349/test/includes/lxd.sh#L13-L23
-  await self.runCommand(["sudo", "iptables", "-P", "FORWARD", "ACCEPT"]);
+  await self.runCommand({
+    command: ["iptables", "-P", "FORWARD", "ACCEPT"],
+    sudo: true,
+  });
 }
 
 export async function ensureLXD(lxdChannel: string): Promise<void> {
   const haveDebLXD = await haveExecutable("/usr/bin/lxd");
   if (haveDebLXD) {
     core.info("Removing legacy .deb packaged LXD...");
-    await self.runCommand([
-      "sudo",
-      "apt-get",
-      "remove",
-      "-qy",
-      "lxd",
-      "lxd-client",
-    ]);
+    await self.runCommand({
+      command: ["apt-get", "remove", "-qy", "lxd", "lxd-client"],
+      sudo: true,
+    });
   }
 
   // Install the requested version of LXD
   const haveSnapLXD = await haveExecutable("/snap/bin/lxd");
   if (!haveSnapLXD) {
     core.info("Installing LXD...");
-    const installCommand = ["sudo", "snap", "install", "lxd"];
+    const installCommand = ["snap", "install", "lxd"];
     // An empty channel lets snapd pick its default channel for LXD.
     if (lxdChannel.length > 0) {
       installCommand.push("--channel", lxdChannel);
     }
     installCommand.push("--cohort", "+");
-    await self.runCommandWithRetry(installCommand);
+    await self.runCommandWithRetry({ command: installCommand, sudo: true });
   }
 
   // `usermod` would require a new user session to take effect, but the runner
   // user is already a member of "adm".
   core.info("Setting daemon group on LXD snap to adm...");
-  await self.runCommand(["sudo", "snap", "set", "lxd", "daemon.group=adm"]);
+  await self.runCommand({
+    command: ["snap", "set", "lxd", "daemon.group=adm"],
+    sudo: true,
+  });
 
   // Don't double-init LXD. Everything else in setup is reasonably idempotent,
   // but `lxd init` does extra work.
   const isInitialized =
-    (await self.runCommand(["sudo", "lxc", "storage", "show", "default"], {
-      ignoreReturnCode: true,
-      silent: true,
-    })) === 0;
+    (await self.runCommand(
+      { command: ["lxc", "storage", "show", "default"], sudo: true },
+      {
+        ignoreReturnCode: true,
+        silent: true,
+      },
+    )) === 0;
   if (!isInitialized) {
     core.info("Initialising LXD...");
-    await self.runCommand(["sudo", "lxd", "init", "--auto"]);
+    await self.runCommand({
+      command: ["lxd", "init", "--auto"],
+      sudo: true,
+    });
   }
   await ensureLXDNetwork();
 }
 
 export async function configureProLXD(): Promise<void> {
   core.info("Configuring LXD for pro builds");
-  await self.runCommand([
-    "sudo",
-    "pro",
-    "config",
-    "set",
-    "lxd_guest_attach=available",
-  ]);
-  await self.runCommand(["sudo", "snap", "restart", "lxd"]);
+  await self.runCommand({
+    command: ["pro", "config", "set", "lxd_guest_attach=available"],
+    sudo: true,
+  });
+  await self.runCommand({
+    command: ["snap", "restart", "lxd"],
+    sudo: true,
+  });
 }
 
 export async function ensureCraftTool(
@@ -152,18 +178,18 @@ export async function ensureCraftTool(
 ): Promise<void> {
   const haveSnap = await haveExecutable(`/snap/bin/${name}`);
   core.info(`Installing ${name}...`);
-  const installCommand = ["sudo", "snap", haveSnap ? "refresh" : "install"];
+  const installCommand = ["snap", haveSnap ? "refresh" : "install"];
   if (revision.length > 0) {
     installCommand.push("--revision", revision);
   } else if (channel.length > 0) {
     installCommand.push("--channel", channel);
   }
   installCommand.push("--classic", name);
-  await self.runCommandWithRetry(installCommand);
+  await self.runCommandWithRetry({ command: installCommand, sudo: true });
 }
 
 export async function runCommandWithRetry(
-  command: string[],
+  command: Command,
   options?: exec.ExecOptions,
   attempts = 5,
   initialDelayMs = 2000,
@@ -176,11 +202,15 @@ export async function runCommandWithRetry(
         ? await self.runCommand(command, options)
         : await self.runCommand(command);
     } catch (error) {
-      if (attempt === attempts || !shouldRetry(error)) {
+      if (
+        attempt === attempts ||
+        error instanceof CommandUsageError ||
+        !shouldRetry(error)
+      ) {
         throw error;
       }
       core.warning(
-        `Command failed (attempt ${attempt}/${attempts}), retrying in ${delayMs}ms: ${command.join(" ")}`,
+        `Command failed (attempt ${attempt}/${attempts}), retrying in ${delayMs}ms: ${command.command.join(" ")}`,
       );
       await new Promise((resolve) => setTimeout(resolve, delayMs));
       delayMs *= 2;
@@ -196,10 +226,26 @@ export function isTransientSnapdError(error: unknown): boolean {
   );
 }
 
+export class CommandUsageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CommandUsageError";
+  }
+}
+
 export async function runCommand(
-  command: string[],
+  command: Command,
   options?: exec.ExecOptions,
 ): Promise<number> {
+  if (command.command.length === 0) {
+    throw new CommandUsageError("Command must include an executable.");
+  }
+  if (!command.sudo && (command.sudoOptions?.length ?? 0) > 0) {
+    throw new CommandUsageError(
+      "sudoOptions cannot be used unless sudo is enabled.",
+    );
+  }
+
   const stderrChunks: Buffer[] = [];
   const callerStderr = options?.listeners?.stderr;
   const execOptions: exec.ExecOptions = {
@@ -214,11 +260,30 @@ export async function runCommand(
     },
   };
 
-  const exitCode = await exec.exec(command[0], command.slice(1), execOptions);
+  const executable = command.command[0];
+  const environment = Object.entries(command.environment ?? {}).map(
+    ([key, value]) => `${key}=${value}`,
+  );
+  const sudoOptions = command.sudoOptions ?? [];
+  let execExecutable = executable;
+  let execArgs = command.command.slice(1);
+  if (command.sudo) {
+    execExecutable = "sudo";
+    execArgs = [
+      ...sudoOptions,
+      ...(environment.length > 0 ? ["env", ...environment] : []),
+      ...command.command,
+    ];
+  } else if (environment.length > 0) {
+    execExecutable = "env";
+    execArgs = [...environment, ...command.command];
+  }
+
+  const exitCode = await exec.exec(execExecutable, execArgs, execOptions);
 
   if (exitCode !== 0 && !options?.ignoreReturnCode) {
     const stderrText = Buffer.concat(stderrChunks).toString().trim();
-    let message = `Command '${command[0]}' failed with exit code ${exitCode}`;
+    let message = `Command '${command.command.join(" ")}' failed with exit code ${exitCode}`;
     if (stderrText.length > 0) {
       message += `:\n${stderrText}`;
     }

@@ -14,6 +14,12 @@ Documentation:
 For a complete list of commits, check out the [X.Y.Z] release on GitHub.
 -->
 
+## 1.1.2 (2026-12-14)
+
+Bug fixes:
+
+- Omit environment values from retry warnings and command failure errors.
+
 ## 1.1.1 (2026-12-04)
 
 Bug fixes:

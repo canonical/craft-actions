@@ -20058,18 +20058,21 @@ async function ensureSnapd() {
   const haveSnapd = await haveExecutable("/usr/bin/snap");
   if (!haveSnapd) {
     info("Installing snapd...");
-    await runCommandWithRetry(["sudo", "apt-get", "update", "-q"]);
-    await runCommandWithRetry([
-      "sudo",
-      "apt-get",
-      "install",
-      "-qy",
-      "snapd"
-    ]);
+    await runCommandWithRetry({
+      command: ["apt-get", "update", "-q"],
+      sudo: true
+    });
+    await runCommandWithRetry({
+      command: ["apt-get", "install", "-qy", "snapd"],
+      sudo: true
+    });
   }
   const root = await fs3.promises.stat("/");
   if (root.uid !== 0 || root.gid !== 0) {
-    await runCommand(["sudo", "chown", "root:root", "/"]);
+    await runCommand({
+      command: ["chown", "root:root", "/"],
+      sudo: true
+    });
   }
 }
 async function ensureLXDNetwork() {
@@ -20084,61 +20087,72 @@ async function ensureLXDNetwork() {
   const installedPackages = [];
   const options = { silent: true, ignoreReturnCode: true };
   for (const mobyPackage of mobyPackages) {
-    if (await runCommand(["dpkg", "-l", mobyPackage], options) === 0) {
+    if (await runCommand(
+      { command: ["dpkg", "-l", mobyPackage] },
+      options
+    ) === 0) {
       installedPackages.push(mobyPackage);
     }
   }
   info(
     `Installed docker related packages might interfere with LXD networking: ${installedPackages}`
   );
-  await runCommand(["sudo", "iptables", "-P", "FORWARD", "ACCEPT"]);
+  await runCommand({
+    command: ["iptables", "-P", "FORWARD", "ACCEPT"],
+    sudo: true
+  });
 }
 async function ensureLXD(lxdChannel) {
   const haveDebLXD = await haveExecutable("/usr/bin/lxd");
   if (haveDebLXD) {
     info("Removing legacy .deb packaged LXD...");
-    await runCommand([
-      "sudo",
-      "apt-get",
-      "remove",
-      "-qy",
-      "lxd",
-      "lxd-client"
-    ]);
+    await runCommand({
+      command: ["apt-get", "remove", "-qy", "lxd", "lxd-client"],
+      sudo: true
+    });
   }
   const haveSnapLXD = await haveExecutable("/snap/bin/lxd");
   if (!haveSnapLXD) {
     info("Installing LXD...");
-    const installCommand = ["sudo", "snap", "install", "lxd"];
+    const installCommand = ["snap", "install", "lxd"];
     if (lxdChannel.length > 0) {
       installCommand.push("--channel", lxdChannel);
     }
     installCommand.push("--cohort", "+");
-    await runCommandWithRetry(installCommand);
+    await runCommandWithRetry({ command: installCommand, sudo: true });
   }
   info("Setting daemon group on LXD snap to adm...");
-  await runCommand(["sudo", "snap", "set", "lxd", "daemon.group=adm"]);
-  const isInitialized = await runCommand(["sudo", "lxc", "storage", "show", "default"], {
-    ignoreReturnCode: true,
-    silent: true
-  }) === 0;
+  await runCommand({
+    command: ["snap", "set", "lxd", "daemon.group=adm"],
+    sudo: true
+  });
+  const isInitialized = await runCommand(
+    { command: ["lxc", "storage", "show", "default"], sudo: true },
+    {
+      ignoreReturnCode: true,
+      silent: true
+    }
+  ) === 0;
   if (!isInitialized) {
     info("Initialising LXD...");
-    await runCommand(["sudo", "lxd", "init", "--auto"]);
+    await runCommand({
+      command: ["lxd", "init", "--auto"],
+      sudo: true
+    });
   }
   await ensureLXDNetwork();
 }
 async function ensureCraftTool(name, channel, revision) {
   const haveSnap = await haveExecutable(`/snap/bin/${name}`);
   info(`Installing ${name}...`);
-  const installCommand = ["sudo", "snap", haveSnap ? "refresh" : "install"];
+  const installCommand = ["snap", haveSnap ? "refresh" : "install"];
   if (revision.length > 0) {
     installCommand.push("--revision", revision);
   } else if (channel.length > 0) {
     installCommand.push("--channel", channel);
   }
   installCommand.push("--classic", name);
-  await runCommandWithRetry(installCommand);
+  await runCommandWithRetry({ command: installCommand, sudo: true });
 }
 async function runCommandWithRetry(command, options, attempts = 5, initialDelayMs = 2e3, shouldRetry = () => true) {
   let delayMs = initialDelayMs;
@@ -20146,11 +20160,11 @@ async function runCommandWithRetry(command, options, attempts = 5, initialDelayM
     try {
       return options !== void 0 ? await runCommand(command, options) : await runCommand(command);
     } catch (error2) {
-      if (attempt === attempts || !shouldRetry(error2)) {
+      if (attempt === attempts || error2 instanceof CommandUsageError || !shouldRetry(error2)) {
         throw error2;
       }
       warning(
-        `Command failed (attempt ${attempt}/${attempts}), retrying in ${delayMs}ms: ${command.join(" ")}`
+        `Command failed (attempt ${attempt}/${attempts}), retrying in ${delayMs}ms: ${command.command.join(" ")}`
       );
       await new Promise((resolve2) => setTimeout(resolve2, delayMs));
       delayMs *= 2;
@@ -20158,7 +20172,21 @@ async function runCommandWithRetry(command, options, attempts = 5, initialDelayM
   }
   throw new Error("Unreachable");
 }
+var CommandUsageError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "CommandUsageError";
+  }
+};
 async function runCommand(command, options) {
+  if (command.command.length === 0) {
+    throw new CommandUsageError("Command must include an executable.");
+  }
+  if (!command.sudo && (command.sudoOptions?.length ?? 0) > 0) {
+    throw new CommandUsageError(
+      "sudoOptions cannot be used unless sudo is enabled."
+    );
+  }
   const stderrChunks = [];
   const callerStderr = options?.listeners?.stderr;
   const execOptions = {
@@ -20172,10 +20200,28 @@ async function runCommand(command, options) {
       }
     }
   };
-  const exitCode = await exec(command[0], command.slice(1), execOptions);
+  const executable = command.command[0];
+  const environment = Object.entries(command.environment ?? {}).map(
+    ([key, value]) => `${key}=${value}`
+  );
+  const sudoOptions = command.sudoOptions ?? [];
+  let execExecutable = executable;
+  let execArgs = command.command.slice(1);
+  if (command.sudo) {
+    execExecutable = "sudo";
+    execArgs = [
+      ...sudoOptions,
+      ...environment.length > 0 ? ["env", ...environment] : [],
+      ...command.command
+    ];
+  } else if (environment.length > 0) {
+    execExecutable = "env";
+    execArgs = [...environment, ...command.command];
+  }
+  const exitCode = await exec(execExecutable, execArgs, execOptions);
   if (exitCode !== 0 && !options?.ignoreReturnCode) {
     const stderrText = Buffer.concat(stderrChunks).toString().trim();
-    let message = `Command '${command[0]}' failed with exit code ${exitCode}`;
+    let message = `Command '${command.command.join(" ")}' failed with exit code ${exitCode}`;
     if (stderrText.length > 0) {
       message += `:
 ${stderrText}`;
